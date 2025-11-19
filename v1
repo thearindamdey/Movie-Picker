@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gemini Movie Picker</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom font and basic styling */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6; /* Light gray background */
+        }
+        .container-card {
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+        .citation-link {
+            text-decoration: underline;
+            color: #4f46e5;
+        }
+        /* Custom animation for loading spinner */
+        .spinner {
+            border-top-color: #4f46e5;
+            -webkit-animation: spin 1s ease-in-out infinite;
+            animation: spin 1s ease-in-out infinite;
+        }
+        @-webkit-keyframes spin {
+            0% { -webkit-transform: rotate(0deg); }
+            100% { -webkit-transform: rotate(360deg); }
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <div class="container-card bg-white w-full max-w-lg p-8 md:p-10 rounded-xl">
+        <h1 class="text-3xl font-bold text-gray-800 mb-6 text-center">Gemini Movie Picker</h1>
+        <p class="text-gray-600 mb-6 text-center">Tell me a genre, and I'll suggest one highly-rated movie for you to watch right now, using up-to-date web search results.</p>
+
+        <!-- Input Form -->
+        <div class="space-y-4">
+            <div>
+                <label for="genre-input" class="block text-sm font-medium text-gray-700 mb-1">What genre are you in the mood for?</label>
+                <input type="text" id="genre-input" placeholder="e.g., Action, Comedy, Horror, Documentary"
+                       class="w-full p-3 border border-gray-300 rounded-lg focus:ring-indigo-500 focus:border-indigo-500 transition duration-150 ease-in-out">
+            </div>
+
+            <button id="submit-button" onclick="handleSubmission()"
+                    class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 px-4 rounded-lg transition duration-150 ease-in-out disabled:opacity-50 flex items-center justify-center">
+                Suggest a Movie
+            </button>
+        </div>
+
+        <!-- Loading Indicator -->
+        <div id="loading-indicator" class="hidden mt-6 text-center">
+            <div class="spinner inline-block w-8 h-8 border-4 border-gray-200 border-t-indigo-500 rounded-full"></div>
+            <p class="text-indigo-600 mt-2">Searching the web for the perfect movie...</p>
+        </div>
+
+        <!-- Result Display Area -->
+        <div id="result-area" class="hidden mt-8 pt-6 border-t border-gray-200">
+            <h2 class="text-xl font-semibold text-gray-800 mb-4">Your Movie Recommendation:</h2>
+            
+            <div id="movie-content" class="bg-indigo-50 p-4 rounded-lg text-gray-700">
+                <!-- Movie content will be inserted here -->
+            </div>
+
+            <!-- Citations -->
+            <div id="citations" class="mt-4 text-xs text-gray-500">
+                <p class="font-medium mb-1">Sources:</p>
+                <ul id="citation-list" class="list-disc list-inside space-y-1">
+                    <!-- Citations will be inserted here -->
+                </ul>
+            </div>
+        </div>
+
+        <!-- Error Message -->
+        <div id="error-message" class="hidden mt-6 p-4 bg-red-100 text-red-700 rounded-lg">
+            <p class="font-medium">Oops! Something went wrong.</p>
+            <p id="error-text" class="text-sm"></p>
+        </div>
+    </div>
+
+    <script>
+        // Global variables for API and UI elements
+        const apiKey = ""; // API key is handled by the Canvas environment
+        const model = 'gemini-2.5-flash-preview-09-2025';
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+
+        const inputField = document.getElementById('genre-input');
+        const submitButton = document.getElementById('submit-button');
+        const loadingIndicator = document.getElementById('loading-indicator');
+        const resultArea = document.getElementById('result-area');
+        const movieContentDiv = document.getElementById('movie-content');
+        const citationList = document.getElementById('citation-list');
+        const errorMessageDiv = document.getElementById('error-message');
+        const errorText = document.getElementById('error-text');
+
+        /**
+         * Hides the result and error areas, and shows the loading indicator.
+         */
+        function showLoading() {
+            resultArea.classList.add('hidden');
+            errorMessageDiv.classList.add('hidden');
+            loadingIndicator.classList.remove('hidden');
+            submitButton.disabled = true;
+        }
+
+        /**
+         * Hides the loading indicator and enables the button.
+         */
+        function hideLoading() {
+            loadingIndicator.classList.add('hidden');
+            submitButton.disabled = false;
+        }
+
+        /**
+         * Displays the movie recommendation and its sources.
+         * @param {string} text - The generated movie summary text.
+         * @param {Array<Object>} sources - Array of source objects with uri and title.
+         */
+        function displayResult(text, sources) {
+            movieContentDiv.innerHTML = text.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>'); // Basic markdown to HTML conversion for bolding
+            citationList.innerHTML = '';
+
+            if (sources && sources.length > 0) {
+                sources.forEach(source => {
+                    if (source.uri && source.title) {
+                        const li = document.createElement('li');
+                        li.innerHTML = `<a href="${source.uri}" target="_blank" class="citation-link hover:opacity-80 transition">${source.title}</a>`;
+                        citationList.appendChild(li);
+                    }
+                });
+                document.getElementById('citations').classList.remove('hidden');
+            } else {
+                // If no sources are returned, still display the content but hide the source section
+                document.getElementById('citations').classList.add('hidden');
+            }
+            
+            resultArea.classList.remove('hidden');
+        }
+
+        /**
+         * Displays an error message.
+         * @param {string} message - The error message to display.
+         */
+        function showError(message) {
+            errorText.textContent = message;
+            errorMessageDiv.classList.remove('hidden');
+            resultArea.classList.add('hidden');
+        }
+
+        /**
+         * Main function to handle user submission and fetch the movie recommendation.
+         */
+        async function handleSubmission() {
+            const genre = inputField.value.trim();
+
+            if (!genre) {
+                showError("Please enter a genre before asking for a recommendation.");
+                return;
+            }
+
+            showLoading();
+
+            try {
+                const responseData = await fetchMovieRecommendation(genre);
+                
+                const text = responseData.text;
+                const sources = responseData.sources;
+
+                if (text) {
+                    displayResult(text, sources);
+                } else {
+                    showError("The model returned an empty response. Please try a different genre.");
+                }
+
+            } catch (error) {
+                console.error('API Error:', error);
+                showError("There was an error connecting to the movie service. Please check the console for details.");
+            } finally {
+                hideLoading();
+            }
+        }
+
+        /**
+         * Fetches movie recommendation from the Gemini API with exponential backoff.
+         * @param {string} genre - The genre requested by the user.
+         * @returns {Promise<Object>} An object containing the generated text and sources.
+         */
+        async function fetchMovieRecommendation(genre) {
+            const systemPrompt = "Act as a friendly movie critic. Based on the user's requested genre, select one highly-rated movie currently available and write a short, exciting, single-paragraph summary of why they should watch it. Include the movie title in bold. Do not use any markdown formatting except for bolding the movie title.";
+            const userQuery = `Suggest one popular, highly-rated movie for the genre: ${genre}`;
+
+            const payload = {
+                contents: [{ parts: [{ text: userQuery }] }],
+                // Enable Google Search grounding for up-to-date recommendations
+                tools: [{ "google_search": {} }],
+                systemInstruction: {
+                    parts: [{ text: systemPrompt }]
+                },
+            };
+
+            const maxRetries = 5;
+            let delay = 1000;
+
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (response.status === 429) {
+                        // Rate limit error, wait and retry
+                        if (i < maxRetries - 1) {
+                            await new Promise(resolve => setTimeout(resolve, delay));
+                            delay *= 2;
+                            continue;
+                        } else {
+                            throw new Error('Rate limit exceeded after multiple retries.');
+                        }
+                    }
+
+                    if (!response.ok) {
+                        throw new Error(`HTTP error! status: ${response.status}`);
+                    }
+
+                    const result = await response.json();
+                    const candidate = result.candidates?.[0];
+
+                    if (candidate && candidate.content?.parts?.[0]?.text) {
+                        const text = candidate.content.parts[0].text;
+                        let sources = [];
+
+                        // Extract grounding sources
+                        const groundingMetadata = candidate.groundingMetadata;
+                        if (groundingMetadata && groundingMetadata.groundingAttributions) {
+                            sources = groundingMetadata.groundingAttributions
+                                .map(attribution => ({
+                                    uri: attribution.web?.uri,
+                                    title: attribution.web?.title,
+                                }))
+                                .filter(source => source.uri && source.title);
+                        }
+
+                        return { text, sources };
+                    } else {
+                        throw new Error('Invalid response structure or empty content from API.');
+                    }
+                } catch (error) {
+                    if (i === maxRetries - 1) {
+                        throw error; // Re-throw if last retry failed
+                    }
+                    // Wait with exponential backoff before the next retry
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    delay *= 2;
+                }
+            }
+        }
+    </script>
+</body>
+</html>
